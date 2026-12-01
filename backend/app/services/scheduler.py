@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 IST = ZoneInfo("Asia/Kolkata")
 
 logger = logging.getLogger("reminder_scheduler")
-scheduler = AsyncIOScheduler(timezone=IST)
+scheduler = AsyncIOScheduler(timezone=ZoneInfo("Asia/Kolkata"))
 
 
 async def job_generate_todays_doses():
