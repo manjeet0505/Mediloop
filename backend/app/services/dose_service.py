@@ -72,22 +72,32 @@ WHATSAPP_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN")
 WHATSAPP_PHONE_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
 WHATSAPP_API_URL = f"https://graph.facebook.com/v25.0/{WHATSAPP_PHONE_ID}/messages"
 
-def send_whatsapp_message(phone: str, message: str) -> bool:
-    """Sends a real WhatsApp message via Meta's Business API (test template for now)."""
+def send_whatsapp_message(phone: str, message: str, template: str = "hello_world", params: list[str] | None = None) -> bool:
+    """
+    Sends a WhatsApp template message via Meta's Cloud API.
+    Templates must be pre-approved. `params` fills {{1}}, {{2}}... in order.
+    """
     if not WHATSAPP_TOKEN or not WHATSAPP_PHONE_ID:
         print(f"⚠️  WhatsApp not configured — would have sent to {phone}: {message}")
         return False
 
     clean_phone = phone.replace("+", "").replace(" ", "").replace("-", "")
 
+    template_obj = {
+        "name": template,
+        "language": {"code": "en_US"},
+    }
+    if params:
+        template_obj["components"] = [{
+            "type": "body",
+            "parameters": [{"type": "text", "text": str(p)} for p in params],
+        }]
+
     payload = {
         "messaging_product": "whatsapp",
         "to": clean_phone,
         "type": "template",
-        "template": {
-            "name": "hello_world",
-            "language": { "code": "en_US" }
-        }
+        "template": template_obj,
     }
 
     try:
@@ -95,21 +105,19 @@ def send_whatsapp_message(phone: str, message: str) -> bool:
             WHATSAPP_API_URL,
             headers={
                 "Authorization": f"Bearer {WHATSAPP_TOKEN}",
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             },
             json=payload,
-            timeout=10
+            timeout=10,
         )
         if response.status_code == 200:
-            print(f"📱 WHATSAPP SENT → {phone}")
+            print(f"📱 WHATSAPP SENT → {phone} ({template})")
             return True
-        else:
-            print(f"❌ WHATSAPP FAILED → {phone}: {response.status_code} {response.text}")
-            return False
+        print(f"❌ WHATSAPP FAILED → {phone}: {response.status_code} {response.text}")
+        return False
     except Exception as e:
         print(f"❌ WHATSAPP ERROR → {phone}: {e}")
         return False
-
 
 async def ensure_todays_doses(patient: Patient, db: AsyncSession) -> list[DoseEvent]:
     """
