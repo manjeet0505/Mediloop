@@ -85,7 +85,7 @@ def send_whatsapp_message(phone: str, message: str, template: str = "hello_world
 
     template_obj = {
         "name": template,
-        "language": {"code": "en_US"},
+        "language": {"code": "en"},
     }
     if params:
         template_obj["components"] = [{
