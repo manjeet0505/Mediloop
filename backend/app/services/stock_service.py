@@ -76,7 +76,11 @@ async def check_and_send_reorder_alerts(db: AsyncSession) -> int:
             pharmeasy_link=get_pharmeasy_link(stock.medicine_name),
             onemg_link=get_1mg_link(stock.medicine_name),
         )
-        if send_whatsapp_message(patient.phone, msg):
+        if send_whatsapp_message(
+            patient.phone, msg,
+            template="stock_alert",
+            params=[stock.medicine_name, str(days_left)],
+        ):
             stock.reorder_alert_sent_at = now
             sent += 1
     if sent:
