@@ -264,7 +264,12 @@ async def process_missed_doses_and_escalate(db: AsyncSession) -> int:
             new_level = "family"
             if patient.family_phone and patient.escalation_level not in ("family", "emergency"):
                 msg = templates["family_alert"].format(patient=patient.full_name, count=missed_count)
-                if not send_whatsapp_message(patient.family_phone, msg):
+                if not send_whatsapp_message(
+                    patient.family_phone, msg,
+                    template="family_alert",
+                    params=[patient.full_name, str(missed_count)],
+                    lang="en",
+                ):
                     continue  # keep old level so the alert is retried next run
 
         if new_level != patient.escalation_level:
