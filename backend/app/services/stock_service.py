@@ -80,6 +80,7 @@ async def check_and_send_reorder_alerts(db: AsyncSession) -> int:
             patient.phone, msg,
             template="stock_alert",
             params=[stock.medicine_name, str(days_left)],
+            lang="en",
         ):
             stock.reorder_alert_sent_at = now
             sent += 1
