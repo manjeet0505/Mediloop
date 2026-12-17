@@ -5,18 +5,13 @@ state, everything reads/writes the real Postgres tables.
 """
 from datetime import datetime, timedelta, timezone, date
 import uuid
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.database.models import Patient, DoseEvent
 import os
 import requests
-
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from app.database.models import StockLevel
-
 from zoneinfo import ZoneInfo
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from app.database.models import StockLevel
+from app.database.models import Patient, DoseEvent, StockLevel
 
 IST = ZoneInfo("Asia/Kolkata")
 
