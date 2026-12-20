@@ -8,7 +8,7 @@ import uuid
 import os
 import requests
 from zoneinfo import ZoneInfo
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.database.models import Patient, DoseEvent, StockLevel
