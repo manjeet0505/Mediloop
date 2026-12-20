@@ -202,79 +202,86 @@ async def send_due_reminders(db: AsyncSession) -> int:
     return sent
 
 
+LEVEL_RANK = {"normal": 0, "family": 1, "emergency": 2}
+
+
 async def process_missed_doses_and_escalate(db: AsyncSession) -> int:
     """
-    Marks doses overdue by 2+ hours as 'missed', then recomputes each
-    affected patient's trailing-24h missed count and escalates
-    (family -> doctor) if thresholds are crossed. Returns count marked missed.
+    1. Marks doses overdue by 2+ hours as 'missed'.
+    2. Recomputes escalation for EVERY active patient on every run (24h window).
+    3. Alerts only on upward change, and only saves the new level AFTER the
+       WhatsApp send succeeds. A failed alert stays pending and is retried next minute.
     """
     now = datetime.now(timezone.utc)
     overdue_cutoff = now - timedelta(hours=2)
 
-    result = await db.execute(
+    overdue = (await db.execute(
         select(DoseEvent).where(
             DoseEvent.status == "pending",
             DoseEvent.scheduled_time <= overdue_cutoff,
         )
-    )
-    overdue = result.scalars().all()
-    if not overdue:
-        return 0
-
-    affected_patient_ids = set()
+    )).scalars().all()
     for dose in overdue:
         dose.status = "missed"
-        affected_patient_ids.add(dose.patient_id)
+    if overdue:
+        await db.commit()
 
-    await db.commit()
-
-    # Recompute escalation per affected patient
     window_start = now - timedelta(hours=24)
-    for patient_id in affected_patient_ids:
-        result = await db.execute(select(Patient).where(Patient.id == patient_id))
-        patient = result.scalar_one_or_none()
-        if not patient:
-            continue
+    patients = (await db.execute(
+        select(Patient).where(Patient.is_active == True)
+    )).scalars().all()
 
-        result = await db.execute(
-            select(DoseEvent).where(
-                DoseEvent.patient_id == patient_id,
+    for patient in patients:
+        missed_count = (await db.execute(
+            select(func.count(DoseEvent.id)).where(
+                DoseEvent.patient_id == patient.id,
                 DoseEvent.status == "missed",
                 DoseEvent.scheduled_time >= window_start,
             )
-        )
-        missed_count = len(result.scalars().all())
-
-        lang = patient.language or "en"
-        templates = MESSAGES.get(lang, MESSAGES["en"])
-        new_level = "normal"
+        )).scalar_one()
 
         if missed_count >= 7:
             new_level = "emergency"
-            if patient.doctor_phone and patient.escalation_level != "emergency":
-                msg = templates["doctor_alert"].format(patient=patient.full_name, count=missed_count)
-                if not send_whatsapp_message(
-                    patient.doctor_phone, msg,
+        elif missed_count >= 3:
+            new_level = "family"
+        else:
+            new_level = "normal"
+
+        old_level = patient.escalation_level or "normal"
+        if new_level == old_level:
+            continue
+
+        if LEVEL_RANK[new_level] > LEVEL_RANK[old_level]:
+            lang = patient.language or "en"
+            templates = MESSAGES.get(lang, MESSAGES["en"])
+
+            if new_level == "emergency" and patient.doctor_phone:
+                ok = send_whatsapp_message(
+                    patient.doctor_phone,
+                    templates["doctor_alert"].format(patient=patient.full_name, count=missed_count),
                     template="doctor_alert",
                     params=[patient.full_name, str(missed_count)],
                     lang="en",
-                ):
-                    continue  # keep old level so the alert is retried next run
-        elif missed_count >= 3:
-            new_level = "family"
-            if patient.family_phone and patient.escalation_level not in ("family", "emergency"):
-                msg = templates["family_alert"].format(patient=patient.full_name, count=missed_count)
-                if not send_whatsapp_message(
-                    patient.family_phone, msg,
+                )
+                if not ok:
+                    continue  # keep old level, retry next run
+
+            elif new_level == "family" and patient.family_phone:
+                ok = send_whatsapp_message(
+                    patient.family_phone,
+                    templates["family_alert"].format(patient=patient.full_name, count=missed_count),
                     template="family_alert",
                     params=[patient.full_name, str(missed_count)],
                     lang="en",
-                ):
-                    continue  # keep old level so the alert is retried next run
+                )
+                if not ok:
+                    continue  # keep old level, retry next run
 
-        if new_level != patient.escalation_level:
-            patient.escalation_level = new_level
-            patient.last_escalation_at = now
+            else:
+                print(f"⚠️  {patient.full_name}: level {new_level} but no phone on file, no alert sent")
+
+        patient.escalation_level = new_level
+        patient.last_escalation_at = now
 
     await db.commit()
     return len(overdue)
