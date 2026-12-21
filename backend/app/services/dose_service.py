@@ -190,10 +190,16 @@ async def send_due_reminders(db: AsyncSession) -> int:
         lang = patient.language or "en"
         templates = MESSAGES.get(lang, MESSAGES["en"])
         msg = templates["reminder"].format(medicine=dose.medicine_name, dosage=dose.dosage or "")
+        if lang == "hi":
+            tpl, tpl_lang = "dose_reminder_hi", "hi"
+        else:
+            tpl, tpl_lang = "dose_reminder", "en"
+
         if send_whatsapp_message(
             patient.phone, msg,
-            template="dose_reminder",
+            template=tpl,
             params=[dose.medicine_name, dose.dosage or "as prescribed"],
+            lang=tpl_lang,
         ):
             dose.reminder_sent_at = now
             sent += 1
